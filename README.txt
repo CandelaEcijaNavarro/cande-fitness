@@ -1,11 +1,13 @@
 CANDE FITNESS
 
-App web progresiva (PWA) para el plan de entrenamiento.
+App web progresiva (PWA) para el plan de entrenamiento de 4 días (movilidad, fuerza y cardio), registro de cargas por ejercicio, objetivos de spagat, temporizadores de descanso y estiramiento, y seguimiento de progreso.
 
-Para probarla:
-1. Descomprime la carpeta.
-2. Abre index.html en un navegador para una vista básica.
-3. Para instalarla como app y habilitar el modo offline, publícala en un hosting HTTPS (por ejemplo GitHub Pages o Netlify).
-4. En iPhone, abre la web publicada en Safari > Compartir > Añadir a pantalla de inicio.
+Instalación en iPhone (desde enlace HTTPS público):
+1. Abre la URL publicada en Safari.
+2. Pulsa el botón Compartir (cuadrado con flecha hacia arriba).
+3. Selecciona "Añadir a pantalla de inicio".
+4. Pulsa "Añadir".
 
-Los registros se guardan en el almacenamiento local del navegador/dispositivo. Los enlaces de ejercicios abren búsquedas de demostraciones en YouTube; no son vídeos seleccionados ni alojados dentro de la app.
+Nota sobre datos y vídeos:
+- Los registros (rutinas completadas, pesos, repeticiones, medidas, spagat y perfil) se guardan en el almacenamiento local del dispositivo (localStorage). Incluye opción de exportar e importar copia en JSON en Perfil.
+- Los enlaces de la biblioteca abren búsquedas de vídeos demostrativos en YouTube (requieren conexión a internet para abrir YouTube; el resto de la app funciona offline una vez instalada/cargada).

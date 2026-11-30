@@ -1,7 +1,8 @@
 /* ═══════════════════════════════════════════════════════════════
    CANDE FITNESS — app.js
    Motor principal de la aplicación. Gestiona: rutinas, fases,
-   temporizadores, progreso, spagat, perfil, biblioteca y PWA.
+   cargas por ejercicio, temporizadores, progreso, spagat,
+   perfil, biblioteca y PWA.
 ═══════════════════════════════════════════════════════════════ */
 
 'use strict';
@@ -9,7 +10,7 @@
 /* ── DATOS: Rutina de 4 días ─────────────────────────────────── */
 const WORKOUTS = [
   {
-    day: 'LUNES', title: 'Tren inferior A', focus: 'Glúteos e isquiotibiales',
+    day: 'LUNES', short: 'Lun', title: 'Tren inferior A', focus: 'Glúteos e isquiotibiales',
     mob: [
       'Marcha + balanceos de piernas · 4 min',
       'Movilidad de tobillo (rodilla hacia la pared) · 3 min',
@@ -31,7 +32,7 @@ const WORKOUTS = [
     cardio: ['Cinta de correr', '5 min suave + 20 min moderado + 5 min suave', 'Camina a un ritmo que te permita hablar. Empieza con poca inclinación.']
   },
   {
-    day: 'MARTES', title: 'Tren superior A', focus: 'Espalda, pecho, hombros, brazos y abdomen',
+    day: 'MARTES', short: 'Mar', title: 'Tren superior A', focus: 'Espalda, pecho, hombros, brazos y abdomen',
     mob: [
       'Marcha o bici suave · 4 min',
       'Círculos de hombros y brazos · 3 min',
@@ -57,7 +58,7 @@ const WORKOUTS = [
     cardio: ['Elíptica', '5 min suave + 20 min moderado + 5 min suave', 'Ritmo constante y cómodo.']
   },
   {
-    day: 'JUEVES', title: 'Tren inferior B', focus: 'Cuádriceps y glúteos',
+    day: 'JUEVES', short: 'Jue', title: 'Tren inferior B', focus: 'Cuádriceps y glúteos',
     mob: [
       'Marcha + balanceos de piernas · 4 min',
       'Movilidad de tobillo · 3 min',
@@ -80,7 +81,7 @@ const WORKOUTS = [
     cardio: ['Bicicleta estática', '5 min suave + 20 min moderado + 5 min suave', 'Pedalea a un ritmo constante, sin forzar.']
   },
   {
-    day: 'SÁBADO', title: 'Tren superior B', focus: 'Espalda, pecho, hombros, brazos y abdomen',
+    day: 'SÁBADO', short: 'Sáb', title: 'Tren superior B', focus: 'Espalda, pecho, hombros, brazos y abdomen',
     mob: [
       'Marcha o bici suave · 4 min',
       'Círculos de hombros · 3 min',
@@ -113,54 +114,127 @@ const SPAGAT_LEVELS = [
   { num: '05', name: 'Spagat completo', desc: '¡Las dos piernas completamente extendidas y la cadera tocando el suelo! 🎉' }
 ];
 
-const MOBILITY_SEARCHES = [
-  'Movilidad de tobillo rodilla a la pared',
-  'Cambios 90/90 de cadera ejercicio',
-  'Movilidad torácica en cuadrupedia',
-  'Enhebrar la aguja movilidad',
-  'Apertura dinámica de pecho',
-  'Movilidad para spagat principiantes',
-  'Estiramiento aductores splits'
+const MOBILITY_GUIDE = [
+  { name: 'Movilidad de tobillo rodilla a la pared', cue: 'Lleva la rodilla hacia la pared sin levantar el talón del suelo.' },
+  { name: 'Cambios 90/90 de cadera ejercicio', cue: 'Rota suavemente ambas caderas de lado a lado con la espalda larga.' },
+  { name: 'Movilidad torácica en cuadrupedia', cue: 'Fija la cadera y abre el pecho acompañando con la respiración.' },
+  { name: 'Enhebrar la aguja movilidad', cue: 'Desliza un brazo por debajo del cuerpo apoyando hombro y sien sin tensión.' },
+  { name: 'Apertura dinámica de pecho', cue: 'Abre brazos controlando las costillas, sin arquear la lumbar.' },
+  { name: 'Movilidad para spagat principiantes', cue: 'Alterna zancada profunda e isquios en medio split 30–60 s sin dolor agudo.' },
+  { name: 'Estiramiento aductores splits', cue: 'Apoya antebrazos y balancea la cadera suave hacia atrás en postura de rana.' }
 ];
 
 /* ── ALMACENAMIENTO ──────────────────────────────────────────── */
-const STORE_KEY = 'candeFitnessV2';
+const STORE_KEY  = 'candeFitnessV2';
+const LEGACY_KEY = 'candeFitness';
+
+function defaultData() {
+  return {
+    done: [],             // índices de días completados esta semana (0..3)
+    checked: {},          // { "0": { mobility: {}, strength: {}, cardio: false } }
+    exerciseLoads: {},    // { [nombreEjercicio]: { weight, reps, updatedAt } }
+    workoutHistory: [],   // [{ date, iso, dayIndex, day, title }]
+    logs: [],             // [{ date, weight, waist, hips }]
+    spagat: 0,            // nivel alcanzado (0..5)
+    restSecs: 90,         // segundos de descanso por defecto
+    spotify: '',          // URL personalizada de playlist
+    profile: { name: '', goal: '', avatar: '🏋️' }
+  };
+}
+
+function mergeWithDefaults(raw) {
+  const def = defaultData();
+  if (!raw || typeof raw !== 'object') return def;
+  return {
+    done: Array.isArray(raw.done) ? raw.done.filter(n => Number.isInteger(n) && n >= 0 && n < WORKOUTS.length) : [],
+    checked: raw.checked && typeof raw.checked === 'object' ? raw.checked : {},
+    exerciseLoads: raw.exerciseLoads && typeof raw.exerciseLoads === 'object' ? raw.exerciseLoads : {},
+    workoutHistory: Array.isArray(raw.workoutHistory) ? raw.workoutHistory : [],
+    logs: Array.isArray(raw.logs) ? raw.logs : [],
+    spagat: Number.isFinite(raw.spagat) ? Math.max(0, Math.min(5, raw.spagat)) : 0,
+    restSecs: Number.isFinite(raw.restSecs) && raw.restSecs > 0 ? raw.restSecs : 90,
+    spotify: typeof raw.spotify === 'string' ? raw.spotify : '',
+    profile: {
+      name: raw.profile && typeof raw.profile.name === 'string' ? raw.profile.name : '',
+      goal: raw.profile && typeof raw.profile.goal === 'string' ? raw.profile.goal : '',
+      avatar: raw.profile && typeof raw.profile.avatar === 'string' ? raw.profile.avatar : '🏋️'
+    }
+  };
+}
 
 function loadData() {
   try {
-    return JSON.parse(localStorage.getItem(STORE_KEY)) || defaultData();
+    const current = localStorage.getItem(STORE_KEY);
+    if (current) return mergeWithDefaults(JSON.parse(current));
+
+    const legacy = localStorage.getItem(LEGACY_KEY);
+    if (legacy) {
+      const migrated = mergeWithDefaults(JSON.parse(legacy));
+      saveData(migrated);
+      return migrated;
+    }
+    return defaultData();
   } catch {
     return defaultData();
   }
 }
 
-function defaultData() {
-  return {
-    done: [],          // índices de días completados esta semana
-    logs: [],          // { date, weight, waist, hips }
-    spagat: 0,         // nivel alcanzado (0 = ninguno)
-    restSecs: 90,      // segundos de descanso por defecto
-    spotify: '',       // URL personalizada de playlist
-    profile: { name: '', goal: '', avatar: '🏋️' }
-  };
-}
-
 function saveData(data) {
-  localStorage.setItem(STORE_KEY, JSON.stringify(data));
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(data));
+  } catch {
+    toast('No se pudo guardar en el almacenamiento local.');
+  }
 }
 
 /* ── HELPERS ─────────────────────────────────────────────────── */
-const $ = s => document.querySelector(s);
+const $  = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 
-let timerDefaultSecs = 90;  // actualizado desde perfil
+let timerDefaultSecs = 90;
+let toastTimer = null;
+let libraryFilter = 'all';
+
+function esc(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function formatDurationLabel(secs) {
+  if (secs >= 120 && secs % 60 === 0) return `${secs / 60} min`;
+  if (secs > 90 && secs % 60 !== 0) {
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return `${m}m ${s}s`;
+  }
+  return `${secs} s`;
+}
+
+function parseMinutesFromText(text) {
+  const match = String(text).match(/(\d+)\s*min/i);
+  return match ? parseInt(match[1], 10) : null;
+}
+
+function normalizeSpotifyUrl(raw) {
+  const val = String(raw || '').trim();
+  if (!val) return '';
+  if (/^spotify:/i.test(val)) return val;
+  if (/^https?:\/\//i.test(val)) return val;
+  if (/^[a-z0-9.-]+\.[a-z]{2,}/i.test(val)) return 'https://' + val;
+  return null;
+}
 
 function toast(msg) {
   const el = $('#toast');
   if (!el) return;
   el.textContent = msg;
   el.classList.add('show');
-  setTimeout(() => el.classList.remove('show'), 2600);
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
 }
 
 /* ── NAVEGACIÓN SPA ──────────────────────────────────────────── */
@@ -174,6 +248,8 @@ function goTo(pageId) {
   const page = $('#' + pageId);
   if (page) page.classList.add('active');
 
+  window.scrollTo({ top: 0, behavior: 'instant' });
+
   if (pageId === 'home')     renderHome();
   if (pageId === 'progress') renderProgress();
   if (pageId === 'profile')  renderProfile();
@@ -185,12 +261,22 @@ function renderHome() {
   const data = loadData();
   $('#weekProgress').textContent = `${data.done.length}/4 completados`;
 
-  // Tarjetas de días
+  const greetingEl = $('#heroGreeting');
+  if (greetingEl) {
+    greetingEl.textContent = data.profile.name ? `Hola, ${data.profile.name}` : 'Un día más';
+  }
+  const subtitleEl = $('#heroSubtitle');
+  if (subtitleEl) {
+    subtitleEl.textContent = data.profile.goal
+      ? data.profile.goal
+      : 'Tu plan de 4 días para trabajar fuerza, cardio y movilidad.';
+  }
+
   $('#weekCards').innerHTML = WORKOUTS.map((w, i) => `
-    <button class="day-card${data.done.includes(i) ? ' done' : ''}" data-open="${i}" aria-label="Abrir entrenamiento ${w.day}">
-      <span class="day">${w.day}</span>
-      <h3>${w.title}</h3>
-      <p>${w.focus}</p>
+    <button type="button" class="day-card${data.done.includes(i) ? ' done' : ''}" data-open="${i}" aria-label="Abrir entrenamiento ${esc(w.day)}">
+      <span class="day">${esc(w.day)}</span>
+      <h3>${esc(w.title)}</h3>
+      <p>${esc(w.focus)}</p>
     </button>
   `).join('');
 
@@ -198,10 +284,7 @@ function renderHome() {
     b.addEventListener('click', () => openWorkout(+b.dataset.open));
   });
 
-  // Spagat
   renderSpagatHome(data);
-
-  // Spotify
   renderSpotify(data);
 }
 
@@ -209,11 +292,11 @@ function renderSpagatHome(data) {
   const container = $('#spagatLevels');
   if (!container) return;
   container.innerHTML = SPAGAT_LEVELS.map((lvl, i) => `
-    <button class="spagat-level${data.spagat > i ? ' reached' : ''}" data-lvl="${i + 1}">
+    <button type="button" class="spagat-level${data.spagat > i ? ' reached' : ''}" data-lvl="${i + 1}">
       <span class="level-num">${lvl.num}</span>
       <div>
-        <div class="level-name">${lvl.name}</div>
-        <div class="level-desc">${lvl.desc}</div>
+        <div class="level-name">${esc(lvl.name)}</div>
+        <div class="level-desc">${esc(lvl.desc)}</div>
       </div>
       <span class="check-mark">✓</span>
     </button>
@@ -222,15 +305,17 @@ function renderSpagatHome(data) {
   $$('.spagat-level').forEach(btn => {
     btn.addEventListener('click', () => {
       const lvl = +btn.dataset.lvl;
-      const data = loadData();
-      data.spagat = (data.spagat === lvl) ? lvl - 1 : lvl;
-      saveData(data);
-      renderSpagatHome(data);
+      const fresh = loadData();
+      fresh.spagat = (fresh.spagat === lvl) ? lvl - 1 : lvl;
+      saveData(fresh);
+      renderSpagatHome(fresh);
       const msg = $('#spagatMsg');
       if (msg) {
-        msg.textContent = data.spagat === 5
+        msg.textContent = fresh.spagat === 5
           ? '🎉 ¡Increíble! ¡Has conseguido el spagat!'
-          : `Nivel ${data.spagat} guardado.`;
+          : fresh.spagat > 0
+            ? `Nivel ${fresh.spagat} guardado.`
+            : 'Objetivo reiniciado.';
         setTimeout(() => { msg.textContent = ''; }, 2500);
       }
     });
@@ -239,36 +324,71 @@ function renderSpagatHome(data) {
 
 function renderSpotify(data) {
   const link = $('#spotifyOpenLink');
-  if (link && data.spotify) {
-    link.href = data.spotify;
-    link.textContent = 'Abrir mi playlist ↗';
+  if (link) {
+    link.href = data.spotify || 'https://open.spotify.com/search/workout%20motivation';
+    link.textContent = data.spotify ? 'Abrir mi playlist ↗' : 'Abrir Spotify ↗';
   }
   const urlInput = $('#spotifyUrl');
   if (urlInput) urlInput.value = data.spotify || '';
 }
 
 /* ── ENTRENAMIENTO ───────────────────────────────────────────── */
+function renderDayTabs() {
+  const tabsEl = $('#workoutDayTabs');
+  if (!tabsEl) return;
+  const data = loadData();
+  tabsEl.innerHTML = WORKOUTS.map((w, i) => `
+    <button type="button" class="day-pill${i === currentWorkoutDay ? ' active' : ''}${data.done.includes(i) ? ' done' : ''}" data-switch-day="${i}">
+      ${esc(w.short)}${data.done.includes(i) ? ' ✓' : ''}
+    </button>
+  `).join('');
+
+  $$('[data-switch-day]').forEach(btn => {
+    btn.addEventListener('click', () => openWorkout(+btn.dataset.switchDay));
+  });
+}
+
+function updateCompleteButtonState() {
+  const data = loadData();
+  const btn = $('#completeWorkout');
+  if (!btn) return;
+  const isDone = data.done.includes(currentWorkoutDay);
+  btn.textContent = isDone ? 'Día completado ✓ (toca para desmarcar)' : 'Marcar día como completado ✓';
+  btn.classList.toggle('is-done', isDone);
+}
+
 function openWorkout(i) {
-  currentWorkoutDay = i;
+  currentWorkoutDay = (i >= 0 && i < WORKOUTS.length) ? i : 0;
   currentPhase = 'mobility';
 
-  $('#workoutDay').textContent = WORKOUTS[i].day;
-  $('#workoutTitle').textContent = WORKOUTS[i].title;
-  $('#workoutFocus').textContent = WORKOUTS[i].focus;
+  $('#workoutDay').textContent = WORKOUTS[currentWorkoutDay].day;
+  $('#workoutTitle').textContent = WORKOUTS[currentWorkoutDay].title;
+  $('#workoutFocus').textContent = WORKOUTS[currentWorkoutDay].focus;
 
-  // Resetear botón completar
-  const btn = $('#completeWorkout');
-  const data = loadData();
-  btn.textContent = data.done.includes(i) ? 'Día completado ✓' : 'Marcar día como completado ✓';
-  btn.disabled = data.done.includes(i);
-
+  renderDayTabs();
+  updateCompleteButtonState();
   $$('.phase').forEach(b => b.classList.toggle('active', b.dataset.phase === 'mobility'));
   renderPhase();
   goTo('workout');
 }
 
+function isExerciseChecked(data, dayIdx, phase, key) {
+  return Boolean(data.checked?.[dayIdx]?.[phase]?.[key]);
+}
+
+function setExerciseChecked(dayIdx, phase, key, val) {
+  const data = loadData();
+  if (!data.checked[dayIdx]) data.checked[dayIdx] = {};
+  if (!data.checked[dayIdx][phase] || typeof data.checked[dayIdx][phase] !== 'object') {
+    data.checked[dayIdx][phase] = {};
+  }
+  data.checked[dayIdx][phase][key] = Boolean(val);
+  saveData(data);
+}
+
 function renderPhase() {
   const w = WORKOUTS[currentWorkoutDay];
+  const data = loadData();
   $$('.phase').forEach(b => b.classList.toggle('active', b.dataset.phase === currentPhase));
 
   const content = $('#phaseContent');
@@ -278,66 +398,142 @@ function renderPhase() {
     content.innerHTML =
       `<div class="card"><h3>🤸 Movilidad dinámica · 30 minutos</h3>
        <p class="muted small">Haz los movimientos de forma suave y sin dolor. No busques el estiramiento máximo antes de la fuerza.</p></div>` +
-      w.mob.map((x, i) => buildItem(x, 'Movimiento', 'Realiza el movimiento de forma controlada.', `${i + 1} / ${w.mob.length}`, false)).join('');
+      w.mob.map((x, idx) => {
+        const mins = parseMinutesFromText(x);
+        const timerSecs = mins ? mins * 60 : 45;
+        const timerText = mins ? `⏱ ${mins} min` : '⏱ Estirar 45 s';
+        const checked = isExerciseChecked(data, currentWorkoutDay, 'mobility', idx);
+        return buildMobilityItem(x, `${idx + 1} / ${w.mob.length}`, idx, checked, timerSecs, timerText);
+      }).join('');
   } else if (currentPhase === 'strength') {
     content.innerHTML =
       `<div class="card"><h3>💪 Fuerza · hasta 60 minutos</h3>
-       <p class="muted small">Elige un peso que te permita terminar cada serie con 3–4 repeticiones "en reserva". Descansa 90–120 s en ejercicios grandes y 60–90 s en accesorios.</p></div>` +
-      w.strength.map(x => buildItem(x[0], x[1], x[2], 'Fuerza', true)).join('');
+       <p class="muted small">Anota el peso y repeticiones usadas: se guardan al instante para tu próxima sesión. Descansa ${formatDurationLabel(data.restSecs)} entre series.</p></div>` +
+      w.strength.map((x, idx) => {
+        const checked = isExerciseChecked(data, currentWorkoutDay, 'strength', idx);
+        const savedLoad = data.exerciseLoads[x[0]] || {};
+        return buildStrengthItem(x[0], x[1], x[2], idx, checked, savedLoad, data.restSecs);
+      }).join('');
   } else {
+    const cardioChecked = Boolean(data.checked?.[currentWorkoutDay]?.cardio);
     content.innerHTML = `
-      <div class="item">
+      <div class="item${cardioChecked ? ' done-item' : ''}">
         <div class="item-top">
           <div>
-            <h3>${w.cardio[0]}</h3>
-            <p>${w.cardio[2]}</p>
-            <span class="sets">${w.cardio[1]}</span>
+            <h3>${esc(w.cardio[0])}</h3>
+            <p>${esc(w.cardio[2])}</p>
+            <span class="sets">${esc(w.cardio[1])}</span>
           </div>
+          <span class="pill">30 min</span>
         </div>
         <div class="item-actions">
-          <button class="small-btn" id="startCardio">⏱ Temporizador 30 min</button>
+          <label class="check-label">
+            <input class="check item-check" type="checkbox" data-phase="cardio" data-idx="0" ${cardioChecked ? 'checked' : ''} aria-label="Marcar cardio como hecho"> Hecho
+          </label>
+          <button type="button" class="small-btn" id="startCardio">⏱ Temporizador 30 min</button>
         </div>
       </div>`;
     $('#startCardio').addEventListener('click', () => startTimer(1800, 'Cardio · 30 minutos'));
   }
 }
 
-function buildItem(title, tag, desc, meta, isStrength) {
-  const data = loadData();
-  const restSecs = data.restSecs || 90;
-  const restLabel = restSecs < 60 ? `${restSecs} s` : `${Math.round(restSecs / 60)} min`;
-
+function buildMobilityItem(title, meta, idx, checked, timerSecs, timerText) {
   return `
-    <article class="item">
+    <article class="item${checked ? ' done-item' : ''}">
       <div class="item-top">
         <div>
-          <h3>${title}</h3>
-          <p>${desc}</p>
-          <span class="sets">${meta}</span>
+          <h3>${esc(title)}</h3>
+          <p>Realiza el movimiento de forma controlada y fluida.</p>
+          <span class="sets">${esc(meta)}</span>
         </div>
-        <span class="pill">${tag}</span>
+        <span class="pill">Movilidad</span>
       </div>
       <div class="item-actions">
         <label class="check-label">
-          <input class="check item-check" type="checkbox" aria-label="Marcar como hecho"> Hecho
+          <input class="check item-check" type="checkbox" data-phase="mobility" data-idx="${idx}" ${checked ? 'checked' : ''} aria-label="Marcar como hecho"> Hecho
         </label>
-        ${isStrength ? `<button class="small-btn rest-btn" data-secs="${restSecs}">⏱ Descanso ${restLabel}</button>` : ''}
+        <button type="button" class="small-btn rest-btn" data-secs="${timerSecs}" data-label="${esc(title)}">${timerText}</button>
       </div>
     </article>`;
 }
 
-/* ── TEMPORIZADOR ────────────────────────────────────────────── */
+function buildStrengthItem(title, tag, desc, idx, checked, savedLoad, restSecs) {
+  const restLabel = formatDurationLabel(restSecs);
+  const weightVal = savedLoad.weight ?? '';
+  const repsVal   = savedLoad.reps ?? '';
+  const hasSaved  = weightVal || repsVal;
+  const lastSummary = hasSaved
+    ? `Guardado: ${weightVal ? weightVal + ' kg' : '—'}${repsVal ? ' · ' + repsVal : ''}`
+    : '';
+
+  return `
+    <article class="item${checked ? ' done-item' : ''}">
+      <div class="item-top">
+        <div>
+          <h3>${esc(title)}</h3>
+          <p>${esc(desc)}</p>
+          <span class="sets">Fuerza</span>
+        </div>
+        <span class="pill">${esc(tag)}</span>
+      </div>
+      <div class="load-row">
+        <label class="load-field">Peso / carga (kg)
+          <input class="load-input" type="text" inputmode="decimal" data-exercise="${esc(title)}" data-field="weight" value="${esc(weightVal)}" placeholder="Ej. 20">
+        </label>
+        <label class="load-field">Series × Reps
+          <input class="load-input" type="text" data-exercise="${esc(title)}" data-field="reps" value="${esc(repsVal)}" placeholder="Ej. 2×10">
+        </label>
+      </div>
+      ${lastSummary ? `<div class="last-load" data-summary-for="${esc(title)}">${esc(lastSummary)}</div>` : `<div class="last-load hidden" data-summary-for="${esc(title)}"></div>`}
+      <div class="item-actions">
+        <label class="check-label">
+          <input class="check item-check" type="checkbox" data-phase="strength" data-idx="${idx}" ${checked ? 'checked' : ''} aria-label="Marcar como hecho"> Hecho
+        </label>
+        <button type="button" class="small-btn rest-btn" data-secs="${restSecs}" data-label="Descanso · ${esc(title)}">⏱ Descanso ${restLabel}</button>
+      </div>
+    </article>`;
+}
+
+/* ── TEMPORIZADOR (sin drift en segundo plano + sonido iOS) ──── */
 let timerInterval = null;
 let timerRunning  = false;
 let timerTotal    = 90;
 let timerLeft     = 90;
+let timerEndTime  = 0;
+let audioCtx      = null;
+
+function unlockAudio() {
+  try {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+    if (!audioCtx) audioCtx = new AudioContextClass();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  } catch { /* ignore */ }
+}
+
+function playTimerChime() {
+  try {
+    if (!audioCtx) return;
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const now = audioCtx.currentTime;
+    [523.25, 659.25, 783.99].forEach((freq, idx) => {
+      const osc  = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+      gain.gain.setValueAtTime(0.001, now + idx * 0.14);
+      gain.gain.exponentialRampToValueAtTime(0.18, now + idx * 0.14 + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.35);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now + idx * 0.14);
+      osc.stop(now + idx * 0.14 + 0.36);
+    });
+  } catch { /* ignore */ }
+}
 
 function startTimer(secs, label) {
-  // Limpiar cualquier timer previo
-  if (timerInterval) {
-    clearInterval(timerInterval);
-    timerInterval = null;
-  }
+  stopTimerLoop();
   timerRunning = false;
   timerTotal   = secs;
   timerLeft    = secs;
@@ -345,19 +541,57 @@ function startTimer(secs, label) {
   $('#timerOverlay').hidden = false;
   $('#timerLabel').textContent = label || 'Descanso';
   $('#timerToggle').textContent = 'Iniciar';
-  updateTimerDisplay();
+  updateTimerDisplay(true);
 }
 
-function updateTimerDisplay() {
+function stopTimerLoop() {
+  if (timerInterval) {
+    clearInterval(timerInterval);
+    timerInterval = null;
+  }
+  timerRunning = false;
+}
+
+function finishTimer() {
+  stopTimerLoop();
+  timerLeft = 0;
+  updateTimerDisplay(false);
+  $('#timerToggle').textContent = 'Repetir';
+  playTimerChime();
+  if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+  toast('⏰ ¡Tiempo completado!');
+}
+
+function tickTimer() {
+  const remaining = Math.max(0, Math.ceil((timerEndTime - Date.now()) / 1000));
+  if (remaining !== timerLeft) {
+    timerLeft = remaining;
+    updateTimerDisplay(false);
+  }
+  if (remaining <= 0) {
+    finishTimer();
+  }
+}
+
+function runTimer() {
+  unlockAudio();
+  if (timerLeft <= 0) timerLeft = timerTotal;
+  timerEndTime = Date.now() + timerLeft * 1000;
+  timerRunning = true;
+  $('#timerToggle').textContent = 'Pausar';
+  timerInterval = setInterval(tickTimer, 250);
+}
+
+function updateTimerDisplay(instant) {
   const m = Math.floor(timerLeft / 60);
   const s = timerLeft % 60;
   $('#timerValue').textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 
-  // Anillo SVG
   const ring = $('#timerRingFg');
   if (ring) {
-    const circumference = 2 * Math.PI * 52; // r=52
-    const fraction = timerTotal > 0 ? timerLeft / timerTotal : 0;
+    const circumference = 2 * Math.PI * 52;
+    const fraction = timerTotal > 0 ? Math.max(0, Math.min(1, timerLeft / timerTotal)) : 0;
+    ring.style.transition = instant ? 'none' : 'stroke-dashoffset 0.25s linear';
     ring.style.strokeDasharray = circumference;
     ring.style.strokeDashoffset = circumference * (1 - fraction);
   }
@@ -366,51 +600,100 @@ function updateTimerDisplay() {
 /* ── PROGRESO ────────────────────────────────────────────────── */
 function renderProgress() {
   const data = loadData();
+  const totalSessions = Math.max(data.workoutHistory.length, data.done.length);
 
-  $('#completedCount').textContent = data.done.length;
-  // Racha: días únicos en los últimos 7 días de los logs
-  const thisWeekLogs = (data.logs || []).filter(l => {
-    if (!l.date) return false;
-    const d = new Date(l.date.split('/').reverse().join('-'));
-    const diff = (Date.now() - d.getTime()) / 86400000;
-    return diff <= 7;
-  });
-  $('#streakCount').textContent = data.done.length;
+  $('#completedCount').textContent = totalSessions;
+  $('#streakCount').textContent = `${data.done.length}/4`;
 
-  // Dots de días completados
+  // Semáforo semanal + botón nueva semana
   const dotsEl = $('#weekDots');
   if (dotsEl) {
-    dotsEl.innerHTML = `<h3>Días completados esta semana</h3>
+    dotsEl.innerHTML = `
+      <div class="week-dots-head">
+        <h3>Plan semanal actual</h3>
+        <button type="button" class="secondary" id="newWeekBtn" style="min-height:36px;padding:6px 12px;font-size:12px">Nueva semana</button>
+      </div>
       <div class="dots-row">
         ${WORKOUTS.map((w, i) => `
-          <div class="dot${data.done.includes(i) ? ' done' : ''}" title="${w.day}">
-            ${data.done.includes(i) ? '✓' : w.day.slice(0, 2)}
-          </div>`).join('')}
+          <button type="button" class="dot${data.done.includes(i) ? ' done' : ''}" data-open-from-dot="${i}" title="${esc(w.day)} · ${esc(w.title)}">
+            ${esc(w.short)} ${data.done.includes(i) ? '✓' : ''}
+          </button>`).join('')}
       </div>`;
+
+    $('#newWeekBtn').addEventListener('click', () => {
+      const fresh = loadData();
+      if (fresh.done.length === 0 && Object.keys(fresh.checked).length === 0) {
+        toast('La semana ya está lista para empezar.');
+        return;
+      }
+      if (confirm('¿Iniciar una nueva semana? Se limpiarán los checks semanales, pero se mantendrán tu historial de sesiones, pesos y medidas.')) {
+        fresh.done = [];
+        fresh.checked = {};
+        saveData(fresh);
+        toast('Nueva semana iniciada 💪');
+        renderProgress();
+        renderHome();
+      }
+    });
+
+    $$('[data-open-from-dot]').forEach(btn => {
+      btn.addEventListener('click', () => openWorkout(+btn.dataset.openFromDot));
+    });
   }
 
-  // Último registro en el form
+  // Resumen de pesos y cargas por ejercicio
+  const weightsEl = $('#exerciseWeightsSummary');
+  if (weightsEl) {
+    const entries = Object.entries(data.exerciseLoads || {}).filter(([, v]) => v && (v.weight || v.reps));
+    if (entries.length === 0) {
+      weightsEl.innerHTML = '<p class="muted small">Todavía no has anotado cargas en fuerza.</p>';
+    } else {
+      weightsEl.innerHTML = entries.map(([name, val]) => `
+        <div class="weight-entry">
+          <strong>${esc(name)}</strong>
+          <span>${esc(val.weight ? val.weight + ' kg' : '—')}${val.reps ? ' · ' + esc(val.reps) : ''}</span>
+        </div>`).join('');
+    }
+  }
+
+  // Historial de sesiones completadas
+  const whEl = $('#workoutHistoryList');
+  if (whEl) {
+    if (!data.workoutHistory || data.workoutHistory.length === 0) {
+      whEl.innerHTML = '<p class="muted small">Cuando marques un día como completado aparecerá aquí con su fecha.</p>';
+    } else {
+      whEl.innerHTML = [...data.workoutHistory].reverse().slice(0, 15).map(item => `
+        <div class="log-entry">
+          <strong>${esc(item.date)}</strong> · ${esc(item.day)} — ${esc(item.title)}
+        </div>`).join('');
+    }
+  }
+
+  // Último registro en el formulario de medidas
   const last = (data.logs || []).at(-1);
   if (last) {
     $('#weight').value = last.weight || '';
     $('#waist').value  = last.waist  || '';
     $('#hips').value   = last.hips   || '';
+  } else {
+    $('#weight').value = '';
+    $('#waist').value  = '';
+    $('#hips').value   = '';
   }
 
-  // Historial
+  // Historial de medidas
   const hist = $('#logsHistory');
   if (hist) {
     if (!data.logs || data.logs.length === 0) {
-      hist.innerHTML = '<p class="muted">Todavía no hay registros.</p>';
+      hist.innerHTML = '<p class="muted small">Todavía no hay registros.</p>';
     } else {
-      hist.innerHTML = [...data.logs].reverse().slice(0, 10).map(l =>
-        `<div class="log-entry">
-          <strong>${l.date}</strong> · 
-          ${l.weight ? `Peso: ${l.weight} kg` : ''} 
-          ${l.waist  ? `· Cintura: ${l.waist} cm` : ''} 
-          ${l.hips   ? `· Cadera: ${l.hips} cm` : ''}
-        </div>`
-      ).join('');
+      hist.innerHTML = [...data.logs].reverse().slice(0, 12).map(l => {
+        const parts = [];
+        if (l.weight) parts.push(`Peso: ${esc(l.weight)} kg`);
+        if (l.waist)  parts.push(`Cintura: ${esc(l.waist)} cm`);
+        if (l.hips)   parts.push(`Cadera: ${esc(l.hips)} cm`);
+        return `<div class="log-entry"><strong>${esc(l.date)}</strong> · ${parts.join(' · ')}</div>`;
+      }).join('');
     }
   }
 }
@@ -424,40 +707,81 @@ function renderProfile() {
   $('#profileName').value  = p.name  || '';
   $('#profileGoal').value  = p.goal  || '';
 
-  // Timer presets
+  $$('.avatar-picker span').forEach(span => {
+    span.classList.toggle('selected', span.dataset.emoji === (p.avatar || '🏋️'));
+  });
+
   timerDefaultSecs = data.restSecs || 90;
-  $$('.preset-btn').forEach(btn => {
+  $$('.preset-btn[data-secs]').forEach(btn => {
     btn.classList.toggle('active', +btn.dataset.secs === timerDefaultSecs);
   });
-  $('#currentPreset').textContent = timerDefaultSecs < 60 ? `${timerDefaultSecs} s` : `${timerDefaultSecs / 60} min`;
+  $('#currentPreset').textContent = formatDurationLabel(timerDefaultSecs);
 }
 
 /* ── BIBLIOTECA ──────────────────────────────────────────────── */
-function renderLibrary() {
-  const exercises = [...new Set(WORKOUTS.flatMap(w => w.strength.map(x => x[0])))];
+function applyLibraryFilter() {
+  const searchEl = $('#librarySearch');
+  const q = searchEl ? searchEl.value.toLowerCase().trim() : '';
 
-  $('#mobilityLinks').innerHTML = MOBILITY_SEARCHES.map(x =>
-    `<a target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(x)}">${x} ↗</a>`
-  ).join('');
+  const showMob = libraryFilter === 'all' || libraryFilter === 'mobility';
+  const showStr = libraryFilter === 'all' || libraryFilter === 'strength';
 
-  $('#exerciseLinks').innerHTML = exercises.map(x =>
-    `<a target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(x + ' técnica gimnasio')}">${x} ↗</a>`
-  ).join('');
+  let mobVisible = 0;
+  $$('#mobilityLinks .lib-item').forEach(el => {
+    const match = showMob && el.dataset.search.includes(q);
+    el.style.display = match ? '' : 'none';
+    if (match) mobVisible++;
+  });
+  $('#mobilityLibCard').style.display = mobVisible > 0 ? '' : 'none';
 
-  // Búsqueda en biblioteca
-  const search = $('#librarySearch');
-  if (search) {
-    search.addEventListener('input', () => {
-      const q = search.value.toLowerCase().trim();
-      $$('#mobilityLinks a, #exerciseLinks a').forEach(a => {
-        a.style.display = a.textContent.toLowerCase().includes(q) ? '' : 'none';
-      });
-    });
-  }
+  let strVisible = 0;
+  $$('#exerciseLinks .lib-item').forEach(el => {
+    const match = showStr && el.dataset.search.includes(q);
+    el.style.display = match ? '' : 'none';
+    if (match) strVisible++;
+  });
+  $('#strengthLibCard').style.display = strVisible > 0 ? '' : 'none';
+
+  const emptyEl = $('#libraryEmpty');
+  if (emptyEl) emptyEl.classList.toggle('hidden', mobVisible + strVisible > 0);
 }
 
-/* ── INICIALIZACIÓN ══════════════════════════════════════════════ */
+function renderLibrary() {
+  const strengthMap = new Map();
+  WORKOUTS.forEach(w => {
+    w.strength.forEach(([name, sets, cue]) => {
+      if (!strengthMap.has(name)) strengthMap.set(name, { name, sets, cue, day: w.title });
+    });
+  });
+
+  $('#mobilityLinks').innerHTML = MOBILITY_GUIDE.map(item => `
+    <div class="lib-item" data-search="${esc((item.name + ' ' + item.cue).toLowerCase())}">
+      <div class="lib-item-top">
+        <span class="lib-item-title">${esc(item.name)}</span>
+      </div>
+      <div class="lib-item-cue">${esc(item.cue)}</div>
+      <a class="lib-video-link" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(item.name)}">Ver vídeo explicativo en YouTube ↗</a>
+    </div>`
+  ).join('');
+
+  $('#exerciseLinks').innerHTML = [...strengthMap.values()].map(item => `
+    <div class="lib-item" data-search="${esc((item.name + ' ' + item.cue + ' ' + item.day).toLowerCase())}">
+      <div class="lib-item-top">
+        <span class="lib-item-title">${esc(item.name)}</span>
+        <span class="pill">${esc(item.sets)}</span>
+      </div>
+      <div class="lib-item-cue">${esc(item.cue)}</div>
+      <a class="lib-video-link" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(item.name + ' técnica gimnasio')}">Ver vídeo explicativo en YouTube ↗</a>
+    </div>`
+  ).join('');
+
+  applyLibraryFilter();
+}
+
+/* ── INICIALIZACIÓN ════════════════════════════════════════════ */
 document.addEventListener('DOMContentLoaded', () => {
+  const initData = loadData();
+  timerDefaultSecs = initData.restSecs || 90;
 
   renderHome();
   renderLibrary();
@@ -488,86 +812,172 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  /* ── Completar workout ── */
+  /* ── Checkboxes de ejercicios (persistentes) ── */
+  document.addEventListener('change', e => {
+    const chk = e.target.closest('.item-check');
+    if (!chk) return;
+    const card = chk.closest('.item');
+    if (card) card.classList.toggle('done-item', chk.checked);
+
+    const ph = chk.dataset.phase;
+    const idx = chk.dataset.idx;
+    if (ph === 'cardio') {
+      const data = loadData();
+      if (!data.checked[currentWorkoutDay]) data.checked[currentWorkoutDay] = {};
+      data.checked[currentWorkoutDay].cardio = chk.checked;
+      saveData(data);
+    } else if (ph) {
+      setExerciseChecked(currentWorkoutDay, ph, idx, chk.checked);
+    }
+  });
+
+  /* ── Cargas y repeticiones por ejercicio (autoguardado) ── */
+  document.addEventListener('input', e => {
+    const inp = e.target.closest('.load-input');
+    if (!inp) return;
+    const exName = inp.dataset.exercise;
+    const field  = inp.dataset.field;
+    if (!exName || !field) return;
+
+    const data = loadData();
+    if (!data.exerciseLoads[exName]) data.exerciseLoads[exName] = {};
+    data.exerciseLoads[exName][field] = inp.value.trim();
+    data.exerciseLoads[exName].updatedAt = new Date().toLocaleDateString('es-ES');
+    saveData(data);
+
+    const card = inp.closest('.item');
+    const summaryEl = card ? card.querySelector('.last-load') : null;
+    if (summaryEl) {
+      const wVal = data.exerciseLoads[exName].weight || '';
+      const rVal = data.exerciseLoads[exName].reps || '';
+      if (wVal || rVal) {
+        summaryEl.textContent = `Guardado: ${wVal ? wVal + ' kg' : '—'}${rVal ? ' · ' + rVal : ''}`;
+        summaryEl.classList.remove('hidden');
+      } else {
+        summaryEl.textContent = '';
+        summaryEl.classList.add('hidden');
+      }
+    }
+  });
+
+  /* ── Completar / desmarcar workout ── */
   $('#completeWorkout').addEventListener('click', () => {
     const data = loadData();
-    if (!data.done.includes(currentWorkoutDay)) {
+    const w = WORKOUTS[currentWorkoutDay];
+    const todayDate = new Date().toLocaleDateString('es-ES');
+    const todayIso  = new Date().toISOString().split('T')[0];
+
+    if (data.done.includes(currentWorkoutDay)) {
+      data.done = data.done.filter(d => d !== currentWorkoutDay);
+      saveData(data);
+      toast('Día desmarcado.');
+    } else {
       data.done.push(currentWorkoutDay);
+      const alreadyLoggedToday = data.workoutHistory.some(
+        h => h.iso === todayIso && h.dayIndex === currentWorkoutDay
+      );
+      if (!alreadyLoggedToday) {
+        data.workoutHistory.push({
+          date: todayDate,
+          iso: todayIso,
+          dayIndex: currentWorkoutDay,
+          day: w.day,
+          title: w.title
+        });
+      }
       saveData(data);
       toast('¡Día completado! 💪');
     }
-    $('#completeWorkout').textContent = 'Día completado ✓';
-    $('#completeWorkout').disabled = true;
+    renderDayTabs();
+    updateCompleteButtonState();
     renderHome();
   });
 
   /* ── Temporizador: inicio/pausa ── */
   $('#timerToggle').addEventListener('click', () => {
     if (timerRunning) {
-      clearInterval(timerInterval);
-      timerInterval = null;
-      timerRunning  = false;
+      tickTimer();
+      stopTimerLoop();
       $('#timerToggle').textContent = 'Continuar';
     } else {
-      if (timerLeft <= 0) timerLeft = timerTotal;
-      timerRunning = true;
-      $('#timerToggle').textContent = 'Pausar';
-      timerInterval = setInterval(() => {
-        timerLeft--;
-        updateTimerDisplay();
-        if (timerLeft <= 0) {
-          clearInterval(timerInterval);
-          timerInterval = null;
-          timerRunning  = false;
-          $('#timerToggle').textContent = '¡Listo!';
-          if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
-          toast('⏰ ¡Tiempo!');
-        }
-      }, 1000);
+      runTimer();
     }
   });
 
   /* ── Temporizador: reiniciar ── */
   $('#timerReset').addEventListener('click', () => {
-    clearInterval(timerInterval);
-    timerInterval = null;
-    timerRunning  = false;
-    timerLeft     = timerTotal;
+    stopTimerLoop();
+    timerLeft = timerTotal;
     $('#timerToggle').textContent = 'Iniciar';
-    updateTimerDisplay();
+    updateTimerDisplay(true);
+  });
+
+  /* ── Temporizador: ajustes rápidos dentro del modal ── */
+  $$('.timer-set').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const secs = +btn.dataset.secs;
+      stopTimerLoop();
+      timerTotal = secs;
+      timerLeft  = secs;
+      $('#timerToggle').textContent = 'Iniciar';
+      updateTimerDisplay(true);
+    });
+  });
+
+  $('#timerAdd15').addEventListener('click', () => {
+    timerLeft  += 15;
+    timerTotal  = Math.max(timerTotal, timerLeft);
+    if (timerRunning) {
+      timerEndTime = Date.now() + timerLeft * 1000;
+    }
+    updateTimerDisplay(false);
   });
 
   /* ── Temporizador: cerrar ── */
   $('#closeTimer').addEventListener('click', () => {
-    clearInterval(timerInterval);
-    timerInterval = null;
-    timerRunning  = false;
+    stopTimerLoop();
     $('#timerOverlay').hidden = true;
   });
 
-  /* ── Descanso entre series (delegado) ── */
+  /* ── Botones de descanso y estiramiento (delegado) ── */
   document.addEventListener('click', e => {
-    const btn = e.target.closest('.rest-btn');
+    const btn = e.target.closest('.rest-btn, .stretch-quick-btn');
     if (btn) {
-      const secs = +(btn.dataset.secs) || timerDefaultSecs;
-      startTimer(secs, 'Descanso entre series');
+      const secs  = +(btn.dataset.secs) || timerDefaultSecs;
+      const label = btn.dataset.label || 'Descanso entre series';
+      startTimer(secs, label);
     }
+  });
+
+  /* ── Actualizar timer al volver a primer plano en iPhone ── */
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && timerRunning) tickTimer();
+  });
+
+  /* ── Búsqueda y filtros de biblioteca (una sola vez) ── */
+  const searchEl = $('#librarySearch');
+  if (searchEl) searchEl.addEventListener('input', applyLibraryFilter);
+  $$('#libraryFilters .preset-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      libraryFilter = btn.dataset.filter || 'all';
+      $$('#libraryFilters .preset-btn').forEach(b => b.classList.toggle('active', b === btn));
+      applyLibraryFilter();
+    });
   });
 
   /* ── Guardar métricas ── */
   $('#saveMetrics').addEventListener('click', () => {
-    const w = $('#weight').value;
-    const wa = $('#waist').value;
-    const h  = $('#hips').value;
+    const w  = $('#weight').value.trim();
+    const wa = $('#waist').value.trim();
+    const h  = $('#hips').value.trim();
     if (!w && !wa && !h) { toast('Rellena al menos un campo.'); return; }
 
     const data = loadData();
-    if (!data.logs) data.logs = [];
     data.logs.push({
-      date:   new Date().toLocaleDateString('es-ES'),
+      date: new Date().toLocaleDateString('es-ES'),
       weight: w,
-      waist:  wa,
-      hips:   h
+      waist: wa,
+      hips: h
     });
     saveData(data);
     $('#savedMsg').textContent = '✓ Registro guardado en este dispositivo.';
@@ -578,18 +988,19 @@ document.addEventListener('DOMContentLoaded', () => {
   /* ── Borrar todo el progreso ── */
   $('#resetProgress').addEventListener('click', () => {
     if (confirm('¿Seguro que quieres borrar todo el progreso guardado? Esta acción no se puede deshacer.')) {
-      const data = defaultData();
-      saveData(data);
+      const fresh = defaultData();
+      saveData(fresh);
+      localStorage.removeItem(LEGACY_KEY);
       toast('Progreso borrado.');
       renderProgress();
       renderHome();
+      renderProfile();
     }
   });
 
   /* ── Perfil: avatar ── */
   $('#changeAvatar').addEventListener('click', () => {
-    const picker = $('#avatarPicker');
-    picker.classList.toggle('hidden');
+    $('#avatarPicker').classList.toggle('hidden');
   });
 
   $$('.avatar-picker span').forEach(span => {
@@ -605,42 +1016,49 @@ document.addEventListener('DOMContentLoaded', () => {
   /* ── Perfil: guardar ── */
   $('#saveProfile').addEventListener('click', () => {
     const data = loadData();
-    if (!data.profile) data.profile = {};
     data.profile.name   = $('#profileName').value.trim();
     data.profile.goal   = $('#profileGoal').value.trim();
     data.profile.avatar = $('#avatarDisplay').textContent;
     saveData(data);
+    renderHome();
     toast('Perfil guardado ✓');
     $('#profileMsg').textContent = '✓ Perfil guardado.';
     setTimeout(() => { $('#profileMsg').textContent = ''; }, 3000);
   });
 
   /* ── Timer presets ── */
-  $$('.preset-btn').forEach(btn => {
+  $$('.timer-presets .preset-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       const secs = +btn.dataset.secs;
       const data = loadData();
       data.restSecs = secs;
       saveData(data);
       timerDefaultSecs = secs;
-      $$('.preset-btn').forEach(b => b.classList.toggle('active', +b.dataset.secs === secs));
-      $('#currentPreset').textContent = secs < 120 ? `${secs} s` : `${secs / 60} min`;
-      toast(`Descanso: ${secs < 120 ? secs + ' s' : secs / 60 + ' min'}`);
+      $$('.timer-presets .preset-btn').forEach(b => b.classList.toggle('active', +b.dataset.secs === secs));
+      const label = formatDurationLabel(secs);
+      $('#currentPreset').textContent = label;
+      toast(`Descanso: ${label}`);
     });
   });
 
   /* ── Notificaciones ── */
   $('#requestNotif').addEventListener('click', async () => {
     if (!('Notification' in window)) {
-      toast('Este navegador no admite notificaciones.');
+      const msg = 'En iPhone, instala la app primero en pantalla de inicio (iOS 16.4+) o usa la alarma del móvil.';
+      $('#notifMsg').textContent = msg;
+      toast('Notificaciones no disponibles aquí.');
       return;
     }
-    const perm = await Notification.requestPermission();
-    const msg = perm === 'granted'
-      ? '✓ Notificaciones activadas'
-      : 'Notificaciones denegadas. Actívalas en Ajustes del navegador.';
-    $('#notifMsg').textContent = msg;
-    toast(msg);
+    try {
+      const perm = await Notification.requestPermission();
+      const msg = perm === 'granted'
+        ? '✓ Notificaciones activadas'
+        : 'Notificaciones denegadas. Actívalas en Ajustes del navegador.';
+      $('#notifMsg').textContent = msg;
+      toast(msg);
+    } catch {
+      toast('No se pudieron activar las notificaciones.');
+    }
   });
 
   /* ── Exportar datos ── */
@@ -652,7 +1070,7 @@ document.addEventListener('DOMContentLoaded', () => {
     a.href     = url;
     a.download = `cande_fitness_${new Date().toISOString().split('T')[0]}.json`;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
     toast('Datos exportados ✓');
   });
 
@@ -664,11 +1082,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const reader = new FileReader();
     reader.onload = ev => {
       try {
-        const imported = JSON.parse(ev.target.result);
-        saveData(imported);
+        const parsed   = JSON.parse(ev.target.result);
+        const merged   = mergeWithDefaults(parsed);
+        saveData(merged);
         toast('Datos importados ✓');
         renderHome();
         renderProgress();
+        renderProfile();
       } catch {
         toast('Error: archivo JSON no válido.');
       }
@@ -683,24 +1103,35 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   $('#saveSpotify').addEventListener('click', () => {
-    const url  = $('#spotifyUrl').value.trim();
+    const raw = $('#spotifyUrl').value;
+    const url = normalizeSpotifyUrl(raw);
+    if (url === null) {
+      toast('Introduce un enlace válido (https://...).');
+      return;
+    }
     const data = loadData();
     data.spotify = url;
     saveData(data);
-    // Actualizar el link
-    const link = $('#spotifyOpenLink');
-    if (link) { link.href = url || 'https://open.spotify.com/search/workout%20motivation'; link.textContent = url ? 'Abrir mi playlist ↗' : 'Abrir Spotify ↗'; }
+    renderSpotify(data);
     $('#spotifyEdit').classList.add('hidden');
-    toast('Playlist guardada ✓');
+    toast(url ? 'Playlist guardada ✓' : 'Playlist restablecida ✓');
   });
 
-  /* ── PWA: instalar ── */
+  /* ── PWA: instalar (Android/Chrome + guía iPhone Safari) ── */
   let installPrompt = null;
+  const isStandalone = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+  if (isIOS && !isStandalone) {
+    $('#installBtn').hidden = false;
+  }
+
   window.addEventListener('beforeinstallprompt', e => {
     e.preventDefault();
     installPrompt = e;
-    $('#installBtn').hidden = false;
+    if (!isStandalone) $('#installBtn').hidden = false;
   });
+
   $('#installBtn').addEventListener('click', async () => {
     if (installPrompt) {
       installPrompt.prompt();
@@ -708,8 +1139,13 @@ document.addEventListener('DOMContentLoaded', () => {
       if (outcome === 'accepted') toast('App instalada ✓');
       installPrompt = null;
       $('#installBtn').hidden = true;
+    } else if (isIOS) {
+      $('#iosInstallModal').hidden = false;
     }
   });
+
+  $('#closeIosModal').addEventListener('click', () => { $('#iosInstallModal').hidden = true; });
+  $('#okIosModal').addEventListener('click', () => { $('#iosInstallModal').hidden = true; });
 
   /* ── Service Worker ── */
   if ('serviceWorker' in navigator) {
@@ -717,14 +1153,4 @@ document.addEventListener('DOMContentLoaded', () => {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
     });
   }
-
-  /* ── Nombre en saludo (si existe perfil) ── */
-  const data = loadData();
-  if (data.profile && data.profile.name) {
-    const h = $('#home h2');
-    if (h) h.innerHTML = `Hola, ${data.profile.name}<br><span>más fuerte.</span>`;
-  }
-
-  // Cargar presets guardados
-  timerDefaultSecs = data.restSecs || 90;
 });

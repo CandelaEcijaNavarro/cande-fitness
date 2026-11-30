@@ -8,10 +8,11 @@
 
   <!-- PWA / iOS -->
   <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Cande Fit">
-  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
 
   <link rel="stylesheet" href="styles.css">
   <title>CANDE FITNESS</title>
@@ -33,9 +34,9 @@
   <!-- ─── INICIO ────────────────────────────────────────────── -->
   <section id="home" class="page active">
     <div class="hero">
-      <div class="eyebrow">CONSTANCIA > PERFECCIÓN</div>
-      <h2>Un día más<br><span>más fuerte.</span></h2>
-      <p>Tu plan de 4 días para trabajar fuerza, cardio y movilidad.</p>
+      <div class="eyebrow">CONSTANCIA &gt; PERFECCIÓN</div>
+      <h2><span id="heroGreeting">Un día más</span><br><span class="accent">más fuerte.</span></h2>
+      <p id="heroSubtitle">Tu plan de 4 días para trabajar fuerza, cardio y movilidad.</p>
       <div class="hero-stats">
         <div><strong>4</strong><small>días/semana</small></div>
         <div><strong>2 h</strong><small>por sesión</small></div>
@@ -68,6 +69,10 @@
         </div>
       </div>
       <div class="spagat-levels" id="spagatLevels"></div>
+      <div class="spagat-timers">
+        <button type="button" class="small-btn stretch-quick-btn" data-secs="45" data-label="Estiramiento Spagat · 45 s">⏱ Estirar 45 s</button>
+        <button type="button" class="small-btn stretch-quick-btn" data-secs="60" data-label="Estiramiento Spagat · 60 s">⏱ Estirar 60 s</button>
+      </div>
       <p class="success" id="spagatMsg" aria-live="polite"></p>
     </div>
 
@@ -90,32 +95,35 @@
       </div>
       <div class="spotify-btns">
         <a id="spotifyOpenLink" href="https://open.spotify.com/search/workout%20motivation" target="_blank" rel="noopener" class="btn-spotify">Abrir Spotify ↗</a>
-        <button class="secondary" id="editSpotify">Cambiar link</button>
+        <button type="button" class="secondary" id="editSpotify">Cambiar link</button>
       </div>
       <div id="spotifyEdit" class="spotify-edit hidden">
         <input id="spotifyUrl" type="url" placeholder="Pega tu link de Spotify o YouTube Music…" autocomplete="off">
-        <button class="primary" id="saveSpotify" style="margin-top:8px">Guardar</button>
+        <button type="button" class="primary" id="saveSpotify" style="margin-top:8px">Guardar</button>
       </div>
     </div>
   </section>
 
   <!-- ─── ENTRENAMIENTO DEL DÍA ─────────────────────────────── -->
   <section id="workout" class="page">
-    <button class="back" data-go="home">← Volver</button>
+    <button type="button" class="back" data-go="home">← Volver</button>
+
+    <div class="day-pills" id="workoutDayTabs" aria-label="Cambiar día de entrenamiento"></div>
+
     <div class="eyebrow" id="workoutDay">LUNES</div>
     <h2 id="workoutTitle">Tren inferior A</h2>
     <p class="muted" id="workoutFocus"></p>
 
     <div class="phase-tabs">
-      <button class="phase active" data-phase="mobility">01 · Movilidad <small>30 min</small></button>
-      <button class="phase" data-phase="strength">02 · Fuerza <small>≤60 min</small></button>
-      <button class="phase" data-phase="cardio">03 · Cardio <small>30 min</small></button>
+      <button type="button" class="phase active" data-phase="mobility">01 · Movilidad <small>30 min</small></button>
+      <button type="button" class="phase" data-phase="strength">02 · Fuerza <small>≤60 min</small></button>
+      <button type="button" class="phase" data-phase="cardio">03 · Cardio <small>30 min</small></button>
     </div>
 
     <div id="phaseContent"></div>
 
     <div class="sticky-actions">
-      <button class="primary" id="completeWorkout">Marcar día como completado ✓</button>
+      <button type="button" class="primary" id="completeWorkout">Marcar día como completado ✓</button>
     </div>
   </section>
 
@@ -123,15 +131,15 @@
   <section id="progress" class="page">
     <div class="eyebrow">TU EVOLUCIÓN</div>
     <h2>Progreso</h2>
-    <p class="muted">Registra tus entrenamientos y observa cómo avanzas.</p>
+    <p class="muted">Registra tus entrenamientos, pesos y medidas corporales.</p>
 
     <div class="progress-cards">
       <div class="card">
         <strong id="completedCount">0</strong>
-        <small>sesiones completadas</small>
+        <small>sesiones totales</small>
       </div>
       <div class="card">
-        <strong id="streakCount">0</strong>
+        <strong id="streakCount">0/4</strong>
         <small>días esta semana</small>
       </div>
     </div>
@@ -139,48 +147,68 @@
     <!-- Semáforo días completados -->
     <div class="card" id="weekDots"></div>
 
+    <!-- Cargas por ejercicio -->
+    <div class="card">
+      <h3>🏋️ Tus pesos y cargas guardadas</h3>
+      <p class="muted small" style="margin-bottom:10px">Se guardan automáticamente al anotarlos en tu rutina de fuerza.</p>
+      <div id="exerciseWeightsSummary" class="weights-grid muted"></div>
+    </div>
+
+    <!-- Calendario / historial de entrenamientos -->
+    <div class="card">
+      <h3>📅 Registro de sesiones completadas</h3>
+      <div id="workoutHistoryList" class="logs-list muted"></div>
+    </div>
+
     <!-- Formulario medidas -->
     <div class="card form-card">
       <h3>Medidas y peso</h3>
       <p class="muted small">Opcional. Se guardan únicamente en este dispositivo.</p>
-      <label>Peso (kg)<input id="weight" type="number" step="0.1" inputmode="decimal" placeholder="Ej. 72.5"></label>
+      <label>Peso (kg)<input id="weight" type="number" step="0.1" inputmode="decimal" placeholder="Ej. 62.5"></label>
       <div class="two">
         <label>Cintura (cm)<input id="waist" type="number" step="0.5" inputmode="decimal" placeholder="Opcional"></label>
         <label>Cadera (cm)<input id="hips" type="number" step="0.5" inputmode="decimal" placeholder="Opcional"></label>
       </div>
-      <button class="primary" id="saveMetrics">Guardar registro</button>
+      <button type="button" class="primary" id="saveMetrics">Guardar registro</button>
       <p id="savedMsg" class="success" aria-live="polite"></p>
     </div>
 
-    <!-- Historial de registros -->
+    <!-- Historial de medidas -->
     <div class="card">
-      <h3>Historial de registros</h3>
+      <h3>Historial de medidas</h3>
       <div id="logsHistory" class="logs-list muted"></div>
     </div>
 
     <!-- Botón reset -->
-    <button class="text-btn" id="resetProgress">Borrar todo el progreso guardado</button>
+    <button type="button" class="text-btn" id="resetProgress">Borrar todo el progreso guardado</button>
   </section>
 
   <!-- ─── BIBLIOTECA ─────────────────────────────────────────── -->
   <section id="library" class="page">
     <div class="eyebrow">APRENDE Y PREPARA TU CUERPO</div>
     <h2>Biblioteca</h2>
-    <p class="muted">Accesos rápidos a demostraciones de ejercicios en YouTube.</p>
+    <p class="muted">Guía técnica rápida offline y accesos directos a demostraciones en vídeo.</p>
 
-    <!-- Búsqueda -->
+    <!-- Búsqueda y filtro -->
     <div class="search-box">
-      <input id="librarySearch" type="search" placeholder="Buscar ejercicio…" autocomplete="off">
+      <input id="librarySearch" type="search" placeholder="Buscar ejercicio o zona…" autocomplete="off">
+    </div>
+    <div class="lib-filters" id="libraryFilters">
+      <button type="button" class="preset-btn active" data-filter="all">Todos</button>
+      <button type="button" class="preset-btn" data-filter="mobility">Movilidad y Spagat</button>
+      <button type="button" class="preset-btn" data-filter="strength">Fuerza</button>
     </div>
 
-    <div class="card">
+    <div class="card" id="mobilityLibCard">
       <h3>🤸 Movilidad y flexibilidad</h3>
       <div id="mobilityLinks" class="link-list"></div>
     </div>
-    <div class="card">
+    <div class="card" id="strengthLibCard">
       <h3>🏋️ Ejercicios de fuerza</h3>
       <div id="exerciseLinks" class="link-list"></div>
     </div>
+    <p id="libraryEmpty" class="muted small hidden" style="text-align:center;margin:16px 0">No se encontraron ejercicios con esa búsqueda.</p>
+
     <div class="card">
       <h3>💡 Consejos para empezar</h3>
       <ul class="advice">
@@ -201,7 +229,7 @@
     <div class="card profile-card">
       <div class="avatar-wrap">
         <div class="avatar" id="avatarDisplay">🏋️</div>
-        <button class="secondary small-btn" id="changeAvatar">Cambiar emoji</button>
+        <button type="button" class="secondary small-btn" id="changeAvatar">Cambiar emoji</button>
       </div>
       <div id="avatarPicker" class="avatar-picker hidden">
         <span data-emoji="🏋️">🏋️</span><span data-emoji="🤸">🤸</span>
@@ -215,7 +243,7 @@
       <label class="profile-label">Tu objetivo principal
         <textarea id="profileGoal" rows="3" placeholder="Ej. Conseguir el spagat, ganar fuerza y definir…"></textarea>
       </label>
-      <button class="primary" id="saveProfile">Guardar perfil</button>
+      <button type="button" class="primary" id="saveProfile">Guardar perfil</button>
       <p id="profileMsg" class="success" aria-live="polite"></p>
     </div>
 
@@ -223,59 +251,89 @@
       <h3>⚙️ Ajustes del temporizador</h3>
       <p class="muted small">Tiempo de descanso entre series por defecto.</p>
       <div class="timer-presets">
-        <button class="preset-btn" data-secs="60">60 s</button>
-        <button class="preset-btn" data-secs="90">90 s</button>
-        <button class="preset-btn" data-secs="120">2 min</button>
-        <button class="preset-btn" data-secs="180">3 min</button>
+        <button type="button" class="preset-btn" data-secs="60">60 s</button>
+        <button type="button" class="preset-btn" data-secs="90">90 s</button>
+        <button type="button" class="preset-btn" data-secs="120">2 min</button>
+        <button type="button" class="preset-btn" data-secs="180">3 min</button>
       </div>
       <p class="muted small" id="presetInfo">Descanso actual: <strong id="currentPreset">90 s</strong></p>
     </div>
 
     <div class="card">
       <h3>🔔 Recordatorio de entrenamiento</h3>
-      <p class="muted small">Activa las notificaciones del navegador para que te recuerde entrenar.</p>
-      <button class="secondary" id="requestNotif">Activar notificaciones</button>
+      <p class="muted small">Activa las notificaciones del navegador si tu dispositivo lo admite.</p>
+      <button type="button" class="secondary" id="requestNotif">Activar notificaciones</button>
       <p id="notifMsg" class="success" aria-live="polite"></p>
     </div>
 
     <div class="card">
-      <h3>💾 Datos</h3>
-      <div class="two" style="gap:8px; margin-top:8px">
-        <button class="secondary" id="exportData">Exportar datos</button>
-        <button class="secondary" id="importDataBtn">Importar datos</button>
+      <h3>💾 Copia de seguridad</h3>
+      <p class="muted small">Tus datos se guardan automáticamente en este dispositivo. Puedes exportarlos cuando quieras.</p>
+      <div class="two" style="gap:8px; margin-top:10px">
+        <button type="button" class="secondary" id="exportData">Exportar datos</button>
+        <button type="button" class="secondary" id="importDataBtn">Importar datos</button>
       </div>
-      <input id="importFile" type="file" accept=".json" class="hidden">
+      <input id="importFile" type="file" accept=".json,application/json" class="hidden">
     </div>
   </section>
 
 </main>
 
 <!-- ══ NAVEGACIÓN INFERIOR ══════════════════════════════════════ -->
-<nav class="bottom-nav">
-  <button class="nav active" data-go="home"><span>⌂</span>Inicio</button>
-  <button class="nav" data-go="workout" data-day="0"><span>▤</span>Entrenar</button>
-  <button class="nav" data-go="progress"><span>↗</span>Progreso</button>
-  <button class="nav" data-go="library"><span>▧</span>Biblioteca</button>
-  <button class="nav" data-go="profile"><span>◉</span>Perfil</button>
+<nav class="bottom-nav" aria-label="Navegación principal">
+  <button type="button" class="nav active" data-go="home"><span>⌂</span>Inicio</button>
+  <button type="button" class="nav" data-go="workout"><span>▤</span>Entrenar</button>
+  <button type="button" class="nav" data-go="progress"><span>↗</span>Progreso</button>
+  <button type="button" class="nav" data-go="library"><span>▧</span>Biblioteca</button>
+  <button type="button" class="nav" data-go="profile"><span>◉</span>Perfil</button>
 </nav>
 
 <!-- ══ TEMPORIZADOR (overlay) ═══════════════════════════════════ -->
-<div id="timerOverlay" class="timer" hidden>
+<div id="timerOverlay" class="timer" hidden role="dialog" aria-modal="true" aria-labelledby="timerLabel">
   <div class="timer-box">
-    <button id="closeTimer" class="close" aria-label="Cerrar temporizador">×</button>
+    <button type="button" id="closeTimer" class="close" aria-label="Cerrar temporizador">×</button>
     <div class="eyebrow">TEMPORIZADOR</div>
     <div id="timerLabel">Descanso</div>
     <div class="timer-ring">
-      <svg viewBox="0 0 120 120">
+      <svg viewBox="0 0 120 120" aria-hidden="true">
+        <defs>
+          <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#9e70dc"/>
+            <stop offset="100%" stop-color="#e3a7ff"/>
+          </linearGradient>
+        </defs>
         <circle class="ring-bg" cx="60" cy="60" r="52"/>
         <circle class="ring-fg" id="timerRingFg" cx="60" cy="60" r="52"/>
       </svg>
       <strong id="timerValue">01:30</strong>
     </div>
-    <div class="timer-actions">
-      <button id="timerToggle" class="primary">Iniciar</button>
-      <button id="timerReset" class="secondary">Reiniciar</button>
+    <div class="timer-quick">
+      <button type="button" class="preset-btn timer-set" data-secs="45">45 s</button>
+      <button type="button" class="preset-btn timer-set" data-secs="60">60 s</button>
+      <button type="button" class="preset-btn timer-set" data-secs="90">90 s</button>
+      <button type="button" class="preset-btn timer-set" data-secs="120">2 min</button>
+      <button type="button" class="preset-btn" id="timerAdd15">+15 s</button>
     </div>
+    <div class="timer-actions">
+      <button type="button" id="timerToggle" class="primary">Iniciar</button>
+      <button type="button" id="timerReset" class="secondary">Reiniciar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ MODAL INSTALACIÓN IPHONE ═════════════════════════════════ -->
+<div id="iosInstallModal" class="timer" hidden role="dialog" aria-modal="true" aria-labelledby="iosModalTitle">
+  <div class="timer-box ios-box">
+    <button type="button" id="closeIosModal" class="close" aria-label="Cerrar ayuda de instalación">×</button>
+    <div class="eyebrow">INSTALAR EN IPHONE</div>
+    <h3 id="iosModalTitle" style="margin:10px 0 8px;font-family:'Space Grotesk',sans-serif">Añadir a pantalla de inicio</h3>
+    <ol class="ios-steps">
+      <li>Abre esta web en <strong>Safari</strong> (no desde un visor interno de WhatsApp o Instagram).</li>
+      <li>Pulsa el botón <strong>Compartir</strong> (cuadrado con flecha hacia arriba ↑) en la barra inferior.</li>
+      <li>Desliza hacia abajo y selecciona <strong>Añadir a pantalla de inicio</strong>.</li>
+      <li>Pulsa <strong>Añadir</strong> arriba a la derecha. ¡Listo! Funcionará como app incluso sin conexión.</li>
+    </ol>
+    <button type="button" class="primary" id="okIosModal" style="margin-top:16px">Entendido</button>
   </div>
 </div>
 
